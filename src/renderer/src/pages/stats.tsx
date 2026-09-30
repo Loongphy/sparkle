@@ -7,11 +7,10 @@ import {
   Button,
   Card,
   Chip,
-  Divider,
-  Input,
+  InputGroup,
+  ListBox,
   Select,
-  SelectItem,
-  Tab,
+  Separator,
   Tabs
 } from '@heroui/react'
 import { calcTraffic } from '@renderer/utils/calc'
@@ -31,7 +30,7 @@ import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { notify } from '@renderer/utils/notification'
 import { useTheme } from 'next-themes'
-import React, { Key, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso } from 'react-virtuoso'
 import { CgTrash } from 'react-icons/cg'
 import { HiSortAscending, HiSortDescending } from 'react-icons/hi'
@@ -677,27 +676,51 @@ const Stats: React.FC = () => {
       header={
         <>
           <Select
-            size="sm"
-            variant="bordered"
             className="w-28 app-nodrag"
-            selectedKeys={[statsRange]}
+            data-size="sm"
+            variant="secondary"
+            value={statsRange}
             aria-label="统计范围"
-            onSelectionChange={(keys) => {
-              const v = (keys as { currentKey?: Key }).currentKey as TrafficStatsRange
-              if (v) void patchAppConfig({ statsRange: v })
+            onChange={(v) => {
+              if (Array.isArray(v) || v == null) return
+              void patchAppConfig({ statsRange: v as TrafficStatsRange })
             }}
           >
-            <SelectItem key="run">本次运行</SelectItem>
-            <SelectItem key="day">今日</SelectItem>
-            <SelectItem key="week">近 7 天</SelectItem>
-            <SelectItem key="month">近 30 天</SelectItem>
-            <SelectItem key="all">累计</SelectItem>
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover placement="bottom" shouldFlip containerPadding={56}>
+              <ListBox>
+                <ListBox.Item key="run" id="run" textValue="本次运行">
+                  本次运行
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="day" id="day" textValue="今日">
+                  今日
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="week" id="week" textValue="近 7 天">
+                  近 7 天
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="month" id="month" textValue="近 30 天">
+                  近 30 天
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="all" id="all" textValue="累计">
+                  累计
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              </ListBox>
+            </Select.Popover>
           </Select>
           <Button
             size="sm"
             isIconOnly
             className="app-nodrag"
-            variant="light"
+            variant="ghost"
+            data-color="default"
             aria-label={paused ? '继续刷新' : '暂停刷新'}
             onPress={() => setPaused((p) => !p)}
           >
@@ -707,7 +730,8 @@ const Stats: React.FC = () => {
             size="sm"
             isIconOnly
             className="app-nodrag"
-            variant="light"
+            variant="ghost"
+            data-color="default"
             aria-label="导出 CSV"
             onPress={handleExport}
           >
@@ -717,8 +741,8 @@ const Stats: React.FC = () => {
             size="sm"
             className="app-nodrag"
             isIconOnly={!resetArmed}
-            variant="light"
-            color={resetArmed ? 'danger' : 'default'}
+            variant={resetArmed ? 'danger-soft' : 'ghost'}
+            data-color="default"
             aria-label="清空统计"
             onPress={handleReset}
           >
@@ -730,61 +754,86 @@ const Stats: React.FC = () => {
       <div className="sticky top-0 z-40 bg-background/95 backdrop-blur-sm">
         <div className="flex p-2 gap-2 items-center flex-wrap">
           <Tabs
-            size="sm"
-            color="primary"
             selectedKey={tab}
-            variant="underlined"
+            variant="secondary"
             className="w-fit h-8"
+            data-color="primary"
+            data-size="sm"
+            data-full-width={false}
             onSelectionChange={(k) => {
               setTab(k as 'domain' | 'app')
               setExpanded(new Set())
             }}
           >
-            <Tab
-              key="domain"
-              title={
-                <Badge
-                  color={tab === 'domain' ? 'primary' : 'default'}
-                  size="sm"
-                  shape="circle"
-                  variant="flat"
-                  content={domainCount}
-                  showOutline={false}
-                >
-                  <span className="p-1">按域名</span>
-                </Badge>
-              }
-            />
-            <Tab
-              key="app"
-              title={
-                <Badge
-                  color={tab === 'app' ? 'primary' : 'default'}
-                  size="sm"
-                  shape="circle"
-                  variant="flat"
-                  content={appCount}
-                  showOutline={false}
-                >
-                  <span className="p-1">按应用</span>
-                </Badge>
-              }
-            />
+            <Tabs.List aria-label="统计维度">
+              <Tabs.Tab key="domain" id="domain">
+                {
+                  <Badge.Anchor className="items-center gap-0.5 leading-none">
+                    <span className="p-1">按域名</span>
+                    <Badge
+                      size="sm"
+                      data-color={tab === 'domain' ? 'primary' : 'default'}
+                      variant="soft"
+                      data-outline={false}
+                      data-shape="circle"
+                    >
+                      <Badge.Label>{domainCount}</Badge.Label>
+                    </Badge>
+                  </Badge.Anchor>
+                }
+                <Tabs.Indicator />
+              </Tabs.Tab>
+              <Tabs.Tab key="app" id="app">
+                {
+                  <Badge.Anchor className="items-center gap-0.5 leading-none">
+                    <span className="p-1">按应用</span>
+                    <Badge
+                      size="sm"
+                      data-color={tab === 'app' ? 'primary' : 'default'}
+                      variant="soft"
+                      data-outline={false}
+                      data-shape="circle"
+                    >
+                      <Badge.Label>{appCount}</Badge.Label>
+                    </Badge>
+                  </Badge.Anchor>
+                }
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            </Tabs.List>
           </Tabs>
           <div className="flex-1" />
-          <Input
-            size="sm"
-            variant="bordered"
-            className="w-44"
-            value={filter}
-            placeholder="筛选过滤"
-            isClearable
-            onValueChange={setFilter}
-          />
+          <InputGroup variant="secondary" className="w-44 h-8 app-nodrag">
+            <InputGroup.Input
+              value={filter}
+              placeholder="筛选过滤"
+              className="text-sm"
+              onChange={(event) => setFilter(event.target.value)}
+            />
+            {filter && (
+              <InputGroup.Suffix>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-color="default"
+                  isIconOnly
+                  aria-label="清空"
+                  onPress={(event) => {
+                    setFilter('')
+                    event.target
+                      .closest('[data-slot="input-group"]')
+                      ?.querySelector('input')
+                      ?.focus()
+                  }}
+                >
+                  ×
+                </Button>
+              </InputGroup.Suffix>
+            )}
+          </InputGroup>
           <Button
             size="sm"
-            variant={statsHideDirect ? 'bordered' : 'flat'}
-            color={statsHideDirect ? 'default' : 'primary'}
+            variant={statsHideDirect ? 'secondary' : 'primary'}
             className="app-nodrag"
             aria-label="显示直连流量"
             onPress={() => void patchAppConfig({ statsHideDirect: !statsHideDirect })}
@@ -792,26 +841,50 @@ const Stats: React.FC = () => {
             显示直连
           </Button>
           <Select
-            size="sm"
-            variant="bordered"
             className="w-32"
-            selectedKeys={[statsSortBy]}
+            data-size="sm"
+            variant="secondary"
+            value={statsSortBy}
             aria-label="排序方式"
-            onSelectionChange={(keys) => {
-              const v = (keys as { currentKey?: Key }).currentKey as TrafficStatsSortBy
-              if (v) void patchAppConfig({ statsSortBy: v })
+            onChange={(v) => {
+              if (Array.isArray(v) || v == null) return
+              void patchAppConfig({ statsSortBy: v as TrafficStatsSortBy })
             }}
           >
-            <SelectItem key="total">按总流量</SelectItem>
-            <SelectItem key="down">按下载</SelectItem>
-            <SelectItem key="up">按上传</SelectItem>
-            <SelectItem key="conns">按连接数</SelectItem>
-            <SelectItem key="last">按最近活跃</SelectItem>
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover placement="bottom" shouldFlip containerPadding={56}>
+              <ListBox>
+                <ListBox.Item key="total" id="total" textValue="按总流量">
+                  按总流量
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="down" id="down" textValue="按下载">
+                  按下载
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="up" id="up" textValue="按上传">
+                  按上传
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="conns" id="conns" textValue="按连接数">
+                  按连接数
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+                <ListBox.Item key="last" id="last" textValue="按最近活跃">
+                  按最近活跃
+                  <ListBox.ItemIndicator />
+                </ListBox.Item>
+              </ListBox>
+            </Select.Popover>
           </Select>
           <Button
             size="sm"
             isIconOnly
-            variant="light"
+            variant="ghost"
+            data-color="default"
             aria-label="排序方向"
             onPress={() =>
               void patchAppConfig({ statsSortDir: statsSortDir === 'asc' ? 'desc' : 'asc' })
@@ -830,17 +903,17 @@ const Stats: React.FC = () => {
             基于内核连接快照采样（间隔 {connectionInterval}ms），仅统计经过内核的流量；已断开连接末尾的少量流量可能未计入
           </span>
           {tab === 'app' && findProcessMode === 'off' && (
-            <Chip size="sm" color="warning" variant="flat">
-              进程识别已关闭，无法按应用统计
+            <Chip size="sm" data-color="warning" variant="soft">
+              <Chip.Label>进程识别已关闭，无法按应用统计</Chip.Label>
             </Chip>
           )}
           {paused && (
-            <Chip size="sm" color="warning" variant="flat">
-              已暂停刷新
+            <Chip size="sm" data-color="warning" variant="soft">
+              <Chip.Label>已暂停刷新</Chip.Label>
             </Chip>
           )}
         </div>
-        <Divider />
+        <Separator />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 px-2 pt-2">

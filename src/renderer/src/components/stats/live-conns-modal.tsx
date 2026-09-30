@@ -1,4 +1,4 @@
-import { Modal } from '@heroui-v3/react'
+import { Modal } from '@heroui/react'
 import ConnectionDetailModal from '@renderer/components/connections/connection-detail-modal'
 import ConnectionItem from '@renderer/components/connections/connection-item'
 import { mihomoCloseConnection } from '@renderer/utils/ipc'

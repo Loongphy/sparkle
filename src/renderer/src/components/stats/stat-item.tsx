@@ -172,12 +172,16 @@ export const StatChildRow: React.FC<{
               <Chip
                 key={n}
                 size="sm"
-                radius="sm"
-                variant="bordered"
+                data-color="default"
+                variant="tertiary"
+                data-outline="true"
+                data-radius="sm"
                 className="max-w-64"
                 title={n}
               >
-                <span className="truncate text-[10px]">{n}</span>
+                <Chip.Label>
+                  <span className="truncate text-[10px]">{n}</span>
+                </Chip.Label>
               </Chip>
             ))}
           </div>
@@ -188,13 +192,15 @@ export const StatChildRow: React.FC<{
               <Chip
                 key={r}
                 size="sm"
-                radius="sm"
-                variant="flat"
-                color="secondary"
+                data-color="primary"
+                variant="soft"
+                data-radius="sm"
                 className="max-w-64"
                 title={r}
               >
-                <span className="truncate text-[10px]">{r}</span>
+                <Chip.Label>
+                  <span className="truncate text-[10px]">{r}</span>
+                </Chip.Label>
               </Chip>
             ))}
           </div>

@@ -1,4 +1,4 @@
-import { Button, Card, CardBody, CardFooter, Tooltip } from '@heroui/react'
+import { Button, Card, Tooltip } from '@heroui/react'
 import { FaCircleArrowDown, FaCircleArrowUp } from 'react-icons/fa6'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { calcTraffic } from '@renderer/utils/calc'
@@ -66,18 +66,19 @@ const StatsCard: React.FC<Props> = (props) => {
   if (iconOnly) {
     return (
       <div className={`${statsCardStatus} flex justify-center`}>
-        <Tooltip content="流量统计" placement="right">
+        <Tooltip delay={0}>
           <Button
             size="sm"
             isIconOnly
-            color={match ? 'primary' : 'default'}
-            variant={match ? 'solid' : 'light'}
+            data-color={match ? 'primary' : 'default'}
+            variant={match ? 'primary' : 'ghost'}
             onPress={() => {
               navigate('/stats')
             }}
           >
             <IoStatsChart className="text-[20px]" />
           </Button>
+          <Tooltip.Content placement="right">流量统计</Tooltip.Content>
         </Tooltip>
       </div>
     )
@@ -95,19 +96,18 @@ const StatsCard: React.FC<Props> = (props) => {
     >
       {statsCardStatus === 'col-span-2' ? (
         <Card
-          fullWidth
           ref={setNodeRef}
           {...attributes}
           {...listeners}
-          className={`${match ? 'bg-primary' : 'hover:bg-primary/30'} ${isDragging ? `${disableAnimation ? '' : 'scale-[0.95]'} tap-highlight-transparent` : ''} relative overflow-hidden`}
+          className={`w-full ${match ? 'bg-primary' : 'hover:bg-primary/30'} ${isDragging ? `${disableAnimation ? '' : 'scale-[0.95]'} tap-highlight-transparent` : ''} relative overflow-hidden`}
         >
-          <CardBody className="pb-1 pt-0 px-0 overflow-y-visible">
+          <Card.Content className="pb-1 pt-0 px-0 overflow-y-visible">
             <div className="flex justify-between">
               <Button
                 isIconOnly
                 className="bg-transparent pointer-events-none"
-                variant="flat"
-                color="default"
+                variant="secondary"
+                data-color="default"
               >
                 <IoStatsChart
                   className={`${match ? 'text-primary-foreground' : 'text-foreground'} text-[24px]`}
@@ -126,8 +126,8 @@ const StatsCard: React.FC<Props> = (props) => {
                 </div>
               </div>
             </div>
-          </CardBody>
-          <CardFooter className="pt-1 relative z-10">
+          </Card.Content>
+          <Card.Footer className="pt-1 relative z-10">
             <div
               className={`flex justify-between items-center w-full text-md font-bold ${match ? 'text-primary-foreground' : 'text-foreground'}`}
             >
@@ -136,37 +136,36 @@ const StatsCard: React.FC<Props> = (props) => {
                 {STATS_RANGE_LABELS[statsRange]}
               </span>
             </div>
-          </CardFooter>
+          </Card.Footer>
         </Card>
       ) : (
         <Card
-          fullWidth
           ref={setNodeRef}
           {...attributes}
           {...listeners}
-          className={`${match ? 'bg-primary' : 'hover:bg-primary/30'} ${isDragging ? `${disableAnimation ? '' : 'scale-[0.95]'} tap-highlight-transparent` : ''}`}
+          className={`w-full ${match ? 'bg-primary' : 'hover:bg-primary/30'} ${isDragging ? `${disableAnimation ? '' : 'scale-[0.95]'} tap-highlight-transparent` : ''}`}
         >
-          <CardBody className="pb-1 pt-0 px-0 overflow-y-visible">
+          <Card.Content className="pb-1 pt-0 px-0 overflow-y-visible">
             <div className="flex justify-between">
               <Button
                 isIconOnly
                 className="bg-transparent pointer-events-none"
-                variant="flat"
-                color="default"
+                variant="secondary"
+                data-color="default"
               >
                 <IoStatsChart
                   className={`${match ? 'text-primary-foreground' : 'text-foreground'} text-[24px] font-bold`}
                 />
               </Button>
             </div>
-          </CardBody>
-          <CardFooter className="pt-1">
+          </Card.Content>
+          <Card.Footer className="pt-1">
             <h3
               className={`text-md font-bold ${match ? 'text-primary-foreground' : 'text-foreground'}`}
             >
               流量统计
             </h3>
-          </CardFooter>
+          </Card.Footer>
         </Card>
       )}
     </div>
