@@ -1,6 +1,7 @@
 import { getControledMihomoConfig } from './controledMihomo'
 import { mihomoProfileWorkDir, mihomoWorkDir, profileConfigPath, profilePath } from '../utils/dirs'
 import { addProfileUpdater, delProfileUpdater } from '../core/profileUpdater'
+import { applyProfileOverrides } from '../core/factory'
 import { readFile, writeFile, rm, mkdir } from 'fs/promises'
 import { fileToStr } from '@uruhalushia/sparkle-native'
 import { restartCore } from '../core/manager'
@@ -87,16 +88,24 @@ export async function updateProfileItem(item: ProfileItem): Promise<void> {
   }
 
   config.items[index] = item
-  if (!item.autoUpdate) await delProfileUpdater(item.id)
   await setProfileConfig(config)
 
   if (profileContent !== undefined) {
     await writeProfileContent(item.id, profileContent, item, false)
   }
+
+  // 按最新配置重排自动更新定时器（不再适用时内部会清除定时器），
+  // 否则旧定时器快照会在下次自动更新时用旧字段覆盖本次修改（如覆写绑定）
+  await addProfileUpdater(item)
 }
 
 export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> {
-  const newItem = await createProfile(item)
+  // 调用方未携带 override 时继承已保存的绑定，避免局部字段更新把覆写清空
+  const existing = item.id ? await getProfileItem(item.id) : undefined
+  const newItem = await createProfile({
+    ...item,
+    override: item.override ?? existing?.override
+  })
   const config = await getProfileConfig()
   if (await getProfileItem(newItem.id)) {
     await updateProfileItem(newItem)
@@ -301,7 +310,11 @@ export async function createProfile(item: Partial<ProfileItem>): Promise<Profile
       }
       const previousContent = await readStoredProfileContent(id)
       await setProfileStr(id, data, newItem)
-      if (previousContent !== undefined && previousContent !== data) {
+      if (
+        previousContent !== undefined &&
+        previousContent !== data &&
+        (await isEffectiveProxiesChanged(previousContent, data, newItem.override))
+      ) {
         void showNotification({
           id: `profile-update:${id}`,
           title: '订阅更新成功',
@@ -368,6 +381,63 @@ async function readStoredProfileContent(id: string): Promise<string | undefined>
   } catch {
     return undefined
   }
+}
+
+async function isEffectiveProxiesChanged(
+  previousContent: string,
+  newContent: string,
+  override: string[] = []
+): Promise<boolean> {
+  try {
+    const previousProfile = parseYaml<MihomoConfig>(previousContent)
+    const newProfile = parseYaml<MihomoConfig>(newContent)
+    if (
+      !previousProfile ||
+      !newProfile ||
+      typeof previousProfile !== 'object' ||
+      typeof newProfile !== 'object'
+    ) {
+      return true
+    }
+    const previousProxies = (await applyProfileOverrides(previousProfile, override)).proxies ?? []
+    const newProxies = (await applyProfileOverrides(newProfile, override)).proxies ?? []
+    return normalizeProxiesForCompare(previousProxies) !== normalizeProxiesForCompare(newProxies)
+  } catch {
+    return true
+  }
+}
+
+// 机场可能每次下发随机化的 client-fingerprint，节点名也常携带剩余流量等动态信息，
+// 比对时忽略这些字段，只比较连接参数集合（排序后），避免每次更新都误报有变动
+const VOLATILE_PROXY_FIELDS = ['name', 'client-fingerprint']
+
+function normalizeProxiesForCompare(proxies: unknown[]): string {
+  return proxies
+    .map((proxy) => {
+      if (!proxy || typeof proxy !== 'object' || Array.isArray(proxy)) {
+        return canonicalizeForCompare(proxy)
+      }
+      const rest: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(proxy as Record<string, unknown>)) {
+        if (!VOLATILE_PROXY_FIELDS.includes(key)) rest[key] = value
+      }
+      return canonicalizeForCompare(rest)
+    })
+    .sort()
+    .join('\n')
+}
+
+function canonicalizeForCompare(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalizeForCompare).join(',')}]`
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, v]) => `${JSON.stringify(key)}:${canonicalizeForCompare(v)}`)
+    return `{${entries.join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
 }
 
 async function writeProfileContent(
