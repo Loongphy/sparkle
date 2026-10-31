@@ -15,6 +15,8 @@ import ConnCard from './conn-card'
 import DNSCard from './dns-card'
 import LogCard from './log-card'
 import MihomoCoreCard from './mihomo-core-card'
+import GatewayCard from './gateway-card'
+import { supportsGateway } from '@renderer/utils/init'
 import OverrideCard from './override-card'
 import ProfileCard from './profile-card'
 import ProxyCard from './proxy-card'
@@ -65,6 +67,7 @@ const siderCardRouteMap = {
   'profile-card': '/profiles',
   'proxy-card': '/proxies',
   'mihomo-core-card': '/mihomo',
+  'gateway-card': '/gateway',
   'conn-card': '/connections',
   'stats-card': '/stats',
   'dns-card': '/dns',
@@ -86,6 +89,7 @@ const componentMap = {
   profile: ProfileCard,
   proxy: ProxyCard,
   mihomo: MihomoCoreCard,
+  gateway: GatewayCard,
   connection: ConnCard,
   stats: StatsCard,
   dns: DNSCard,
@@ -99,20 +103,26 @@ const componentMap = {
 
 interface Props {
   iconOnly?: boolean
+  expanded?: boolean
 }
 
-export default function SiderCards({ iconOnly = false }: Props): React.JSX.Element {
+export default function SiderCards({
+  iconOnly = false,
+  expanded = false
+}: Props): React.JSX.Element {
   const { appConfig, patchAppConfig } = useAppConfig()
-  const siderOrder = appConfig?.siderOrder ?? defaultSiderOrder
-  // 追加新增卡片到已保存的排序末尾
-  const orderedKeys = useMemo(() => {
-    const keys = [...siderOrder]
+  const siderOrder = useMemo(() => {
+    const saved = appConfig?.siderOrder ?? defaultSiderOrder
+    // 追加新增卡片到已保存的排序末尾
+    const keys = [...saved]
     for (const key of defaultSiderOrder) {
       if (!keys.includes(key)) keys.push(key)
     }
-    return keys
-  }, [siderOrder])
-  const [order, setOrder] = useState(orderedKeys)
+    return supportsGateway && !keys.includes('gateway')
+      ? [...keys, 'gateway']
+      : keys.filter((key) => key !== 'gateway' || supportsGateway)
+  }, [appConfig?.siderOrder])
+  const [order, setOrder] = useState(siderOrder)
   const gridRef = useRef<HTMLDivElement>(null)
   const suppressClickRef = useRef(false)
   const suppressClickTimerRef = useRef<number | undefined>(undefined)
@@ -120,8 +130,8 @@ export default function SiderCards({ iconOnly = false }: Props): React.JSX.Eleme
   const sensors = useCardDndSensors({ mouseDistance: 8, touchDelay: 220, touchTolerance: 10 })
 
   useEffect(() => {
-    setOrder(orderedKeys)
-  }, [orderedKeys])
+    setOrder(siderOrder)
+  }, [siderOrder])
 
   useLayoutEffect(() => {
     markInitialContentPartReady('sider')
@@ -180,7 +190,7 @@ export default function SiderCards({ iconOnly = false }: Props): React.JSX.Eleme
   const cards = order.map((key: string) => {
     const Component = componentMap[key]
     if (!Component) return null
-    return <Component key={key} iconOnly={iconOnly} />
+    return <Component key={key} iconOnly={iconOnly} expanded={expanded} />
   })
 
   if (iconOnly) {

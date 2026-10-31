@@ -23,6 +23,7 @@ import { execWithElevation } from '../utils/elevation'
 import { decryptAgeText, encryptAgeText, isAgeEncryptedText } from '../utils/age'
 import { isHttpUrl } from '../utils/url'
 import { showNotification } from '../utils/notification'
+import { parseProfileUpdateInterval } from '../utils/profileInterval'
 
 let profileConfig: ProfileConfig // profile.yaml
 const FILE_PERMISSION_ELEVATION_REQUIRED = 'FILE_PERMISSION_ELEVATION_REQUIRED'
@@ -102,10 +103,15 @@ export async function updateProfileItem(item: ProfileItem): Promise<void> {
 export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> {
   // 调用方未携带 override 时继承已保存的绑定，避免局部字段更新把覆写清空
   const existing = item.id ? await getProfileItem(item.id) : undefined
-  const newItem = await createProfile({
+  const newItem = await refreshProfileItem({
     ...item,
     override: item.override ?? existing?.override
   })
+  await addProfileUpdater(newItem)
+}
+
+export async function refreshProfileItem(item: Partial<ProfileItem>): Promise<ProfileItem> {
+  const newItem = await createProfile(item)
   const config = await getProfileConfig()
   if (await getProfileItem(newItem.id)) {
     await updateProfileItem(newItem)
@@ -117,7 +123,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
   if (!config.current) {
     await changeCurrentProfile(newItem.id)
   }
-  await addProfileUpdater(newItem)
+  return newItem
 }
 
 export async function removeProfileItem(id: string): Promise<void> {
@@ -290,8 +296,9 @@ export async function createProfile(item: Partial<ProfileItem>): Promise<Profile
         k.toLowerCase().endsWith('profile-update-interval')
       )
       if (intervalKey) {
-        newItem.interval = parseInt(headers[intervalKey]) * 60
-        if (newItem.interval) {
+        const interval = parseProfileUpdateInterval(headers[intervalKey])
+        if (interval !== undefined) {
+          newItem.interval = interval
           newItem.locked = true
         }
       }

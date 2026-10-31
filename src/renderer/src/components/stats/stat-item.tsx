@@ -48,7 +48,7 @@ const StatItemComponent: React.FC<StatRowProps> = ({
 
   return (
     <div className="px-2 pb-2">
-      <Card as="div" className="w-full">
+      <Card className="w-full">
         <div
           className={`flex items-center gap-3 px-3 py-2.5 ${expandable ? 'cursor-pointer select-none' : ''}`}
           role={expandable ? 'button' : undefined}
