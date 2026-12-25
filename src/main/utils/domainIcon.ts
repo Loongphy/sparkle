@@ -29,6 +29,40 @@ const HOMEPAGE_ICON_TRIES = 3
 // 抓取管线升级时递增，使旧版本产生的 miss/darkMiss 负缓存立即失效重试
 const CACHE_V = 1
 
+const ICON_HOST_FALLBACK: Record<string, string> = {
+  'googleapis.com': 'google.com',
+  'gstatic.com': 'google.com',
+  'googleusercontent.com': 'google.com',
+  'gvt1.com': 'google.com',
+  'ytimg.com': 'youtube.com',
+  'googlevideo.com': 'youtube.com',
+  'githubusercontent.com': 'github.com',
+  'githubassets.com': 'github.com',
+  'oaiusercontent.com': 'openai.com',
+  'oaistatic.com': 'openai.com',
+  'bilivideo.com': 'bilibili.com',
+  'bilivideo.cn': 'bilibili.com',
+  'hdslb.com': 'bilibili.com',
+  'biliapi.net': 'bilibili.com',
+  'biliapi.com': 'bilibili.com',
+  'redd.it': 'reddit.com',
+  'redditstatic.com': 'reddit.com',
+  'redditmedia.com': 'reddit.com',
+  'twimg.com': 'x.com',
+  'sfx.ms': 'microsoft.com',
+  'msedge.net': 'microsoft.com',
+  'office.net': 'microsoft.com',
+  'fbcdn.net': 'facebook.com',
+  'cdninstagram.com': 'instagram.com',
+  'discordapp.com': 'discord.com',
+  'discordapp.net': 'discord.com',
+  'mzstatic.com': 'apple.com',
+  'qpic.cn': 'qq.com',
+  'gtimg.cn': 'qq.com',
+  'alicdn.com': 'aliyun.com',
+  'aliyuncs.com': 'aliyun.com'
+}
+
 interface IconIndexEntry {
   file?: string
   mime?: string
@@ -267,7 +301,11 @@ function pickIcon(entry: IconIndexEntry | undefined, preferDark: boolean): strin
   return ''
 }
 
-async function resolveIcon(host: string, preferDark: boolean): Promise<void> {
+async function resolveIcon(
+  host: string,
+  preferDark: boolean,
+  forceRefreshDefault = false
+): Promise<void> {
   const { faviconServiceFallback = true } = await getAppConfig()
   const entry = (index[host] ??= { at: Date.now() })
   entry.at = Date.now()
@@ -279,7 +317,8 @@ async function resolveIcon(host: string, preferDark: boolean): Promise<void> {
     return homepage
   }
 
-  if (!fileReady(entry.file)) {
+  const hasExistingFile = fileReady(entry.file)
+  if (!hasExistingFile || forceRefreshDefault) {
     let icon = await fetchIcon(`https://${host}/favicon.ico`).catch(() => undefined)
     if (!icon) {
       const html = await getHomepage()
@@ -296,7 +335,7 @@ async function resolveIcon(host: string, preferDark: boolean): Promise<void> {
       entry.file = file
       entry.mime = icon.mime
       entry.miss = false
-    } else {
+    } else if (!hasExistingFile) {
       entry.miss = true
     }
   }
@@ -326,30 +365,44 @@ async function resolveIcon(host: string, preferDark: boolean): Promise<void> {
   scheduleSave()
 }
 
-export async function getDomainIcon(domain: string, preferDark = false): Promise<string> {
+export async function getDomainIcon(
+  domain: string,
+  preferDark = false,
+  allowFallback = true
+): Promise<string> {
   ensureIndex()
   const host = etldOf(domain.toLowerCase().trim())
   if (isIpAddress(host) || !DOMAIN_RE.test(host)) return ''
 
   const entry = index[host]
+  const hasFile = fileReady(entry?.file)
   const pureMiss = !!entry && !!entry.miss && !entry.file && !entry.darkFile
   const fresh =
     !!entry && entry.v === CACHE_V && Date.now() - entry.at < (pureMiss ? MISS_TTL : HIT_TTL)
-  const needDefault = !fileReady(entry?.file) && !(fresh && entry?.miss)
+  const hitExpired = hasFile && !fresh
+  const needDefault = hitExpired || (!hasFile && !(fresh && entry?.miss))
   const darkFresh =
     !!entry?.darkMiss &&
     entry.v === CACHE_V &&
     Date.now() - (entry.darkAt ?? entry.at) < MISS_TTL
   const needDark = preferDark && !fileReady(entry?.darkFile) && !darkFresh
 
-  if (!needDefault && !needDark) return pickIcon(entry, preferDark)
-
-  const key = `${host}:${preferDark ? 1 : 0}`
-  let task = inflight.get(key)
-  if (!task) {
-    task = resolveIcon(host, preferDark).finally(() => inflight.delete(key))
-    inflight.set(key, task)
+  if (needDefault || needDark) {
+    const key = `${host}:${preferDark ? 1 : 0}:${hitExpired ? 1 : 0}`
+    let task = inflight.get(key)
+    if (!task) {
+      task = resolveIcon(host, preferDark, hitExpired).finally(() => inflight.delete(key))
+      inflight.set(key, task)
+    }
+    await task
   }
-  await task
-  return pickIcon(index[host], preferDark)
+
+  const icon = pickIcon(index[host], preferDark)
+  if (!icon && allowFallback) {
+    const fallbackHost = ICON_HOST_FALLBACK[host]
+    if (fallbackHost && fallbackHost !== host) {
+      return await getDomainIcon(fallbackHost, preferDark, false)
+    }
+  }
+  return icon
 }

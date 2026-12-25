@@ -58,7 +58,7 @@ import {
   isUpdaterFinishedLog
 } from './startup-chain'
 import { createServiceCoreRuntime } from './service-core-runtime'
-import { flushTrafficStats } from './trafficStats'
+import { flushTrafficStats, invalidateProviderCache } from './trafficStats'
 import {
   emitWebhook,
   flushWebhooks,
@@ -215,6 +215,7 @@ type ServiceCoreConnectionProbe = {
 async function startMihomoApiStreams(): Promise<void> {
   await startMihomoTraffic()
   await startMihomoConnections()
+  invalidateProviderCache()
   await startMihomoLogs()
   await startMihomoMemory()
   directCoreState.retry = 10

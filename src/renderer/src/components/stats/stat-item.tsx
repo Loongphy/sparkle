@@ -3,15 +3,26 @@ import { calcTraffic } from '@renderer/utils/calc'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/zh-cn'
 import dayjs from 'dayjs'
-import React, { memo } from 'react'
+import React, { memo, useState } from 'react'
+import { IoChevronForward } from 'react-icons/io5'
 import { MdOutlinePublic } from 'react-icons/md'
 
 dayjs.extend(relativeTime)
 dayjs.locale('zh-cn')
 
+const graphemeSegmenter = new Intl.Segmenter('en', { granularity: 'grapheme' })
+const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+
+export function leadingEmoji(name: string): string | null {
+  const first = graphemeSegmenter.segment(name.trim())[Symbol.iterator]().next().value?.segment
+  if (!first) return null
+  return EMOJI_RE.test(first) ? first : null
+}
+
 interface StatRowProps {
   rank: number
   name: string
+  tag?: string
   sub?: React.ReactNode
   down: number
   up: number
@@ -19,6 +30,7 @@ interface StatRowProps {
   last?: number
   isIp?: boolean
   iconUrl?: string
+  icon?: React.ReactNode
   letter?: string
   share: number
   barScale: number
@@ -26,40 +38,48 @@ interface StatRowProps {
   expandable?: boolean
   children?: React.ReactNode
   onToggle?: () => void
+  onPress?: () => void
 }
 
 const StatItemComponent: React.FC<StatRowProps> = ({
   rank,
   name,
+  tag,
   sub,
   down,
   up,
   iconUrl,
+  icon,
   letter,
   share,
   barScale,
   expanded,
   expandable,
   children,
-  onToggle
+  onToggle,
+  onPress
 }) => {
+  const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null)
+  const showIconImg = Boolean(iconUrl && failedIconUrl !== iconUrl)
   const total = down + up
   const downPct = total > 0 ? (down / total) * 100 : 0
+  const interactive = Boolean(expandable || onPress)
+  const handleAction = expandable ? onToggle : onPress
 
   return (
     <div className="px-2 pb-2">
       <Card className="w-full">
         <div
-          className={`flex items-center gap-3 px-3 py-2.5 ${expandable ? 'cursor-pointer select-none' : ''}`}
-          role={expandable ? 'button' : undefined}
-          tabIndex={expandable ? 0 : undefined}
-          onClick={expandable ? onToggle : undefined}
+          className={`flex items-center gap-3 px-3 py-2.5 ${interactive ? 'cursor-pointer select-none' : ''}`}
+          role={interactive ? 'button' : undefined}
+          tabIndex={interactive ? 0 : undefined}
+          onClick={interactive ? handleAction : undefined}
           onKeyDown={
-            expandable
+            interactive
               ? (e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    onToggle?.()
+                    handleAction?.()
                   }
                 }
               : undefined
@@ -78,16 +98,37 @@ const StatItemComponent: React.FC<StatRowProps> = ({
           >
             {rank}
           </div>
-          {iconUrl ? (
-            <img src={iconUrl} className="w-9 h-9 rounded-lg object-contain flex-none" />
+          {showIconImg ? (
+            <img
+              src={iconUrl}
+              alt=""
+              className="w-9 h-9 rounded-lg object-contain flex-none"
+              onError={() => setFailedIconUrl(iconUrl ?? null)}
+            />
           ) : (
             <div className="w-9 h-9 rounded-lg flex-none bg-content2 flex items-center justify-center text-foreground-500 text-sm font-bold">
-              {letter ? letter[0]?.toUpperCase() : <MdOutlinePublic className="text-lg" />}
+              {icon ?? (letter ? letter[0]?.toUpperCase() : <MdOutlinePublic className="text-lg" />)}
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <div className="truncate text-[13px] font-medium">{name}</div>
-            {sub && <div className="truncate text-xs text-foreground-500">{sub}</div>}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className={`truncate text-[13px] font-medium flag-emoji ${
+                  tag ? 'shrink-0 max-w-[60%]' : ''
+                }`}
+              >
+                {name}
+              </span>
+              {tag && (
+                <span
+                  className="text-[11px] text-foreground-500 bg-content2 px-1.5 py-0.5 rounded-md truncate flag-emoji min-w-0"
+                  title={tag}
+                >
+                  {tag}
+                </span>
+              )}
+            </div>
+            {sub && <div className="truncate text-xs text-foreground-500 flag-emoji">{sub}</div>}
           </div>
           <div className="w-44 hidden md:flex items-center gap-2 flex-none">
             <div className="flex-1 h-2 rounded-full bg-content2 overflow-hidden">
@@ -113,6 +154,13 @@ const StatItemComponent: React.FC<StatRowProps> = ({
               </div>
             </div>
           </div>
+          <div className="w-4 flex items-center justify-center flex-none">
+            {expandable && (
+              <IoChevronForward
+                className={`text-foreground-400 transition-transform duration-150 ${expanded ? 'rotate-90' : ''}`}
+              />
+            )}
+          </div>
         </div>
         {expanded && children}
       </Card>
@@ -120,26 +168,42 @@ const StatItemComponent: React.FC<StatRowProps> = ({
   )
 }
 
+const OTHER_ROUTE = '(其他)'
+
 export const StatChildRow: React.FC<{
   name: string
   sub?: React.ReactNode
   down: number
   up: number
   live?: ControllerConnectionDetail[]
+  routes?: TrafficRouteStat[]
   onOpen?: () => void
-}> = ({ name, sub, down, up, live, onOpen }) => {
+}> = ({ name, sub, down, up, live, routes, onOpen }) => {
   const total = down + up
   const liveConns = live ?? []
   const liveDownSpeed = liveConns.reduce((s, c) => s + (c.downloadSpeed ?? 0), 0)
   const liveUpSpeed = liveConns.reduce((s, c) => s + (c.uploadSpeed ?? 0), 0)
-  const nodes = [...new Set(liveConns.map((c) => c.chains[0]).filter(Boolean))]
-  const rules = [
-    ...new Set(
-      liveConns
-        .map((c) => (c.rule ? `${c.rule}${c.rulePayload ? ` (${c.rulePayload})` : ''}` : ''))
-        .filter(Boolean)
-    )
-  ]
+  const isLive = liveConns.length > 0
+  const nodes = isLive
+    ? [...new Set(liveConns.map((c) => c.chains[0]).filter(Boolean))]
+    : [
+        ...new Set(
+          (routes ?? []).map((r) => r.node).filter((n) => n && n !== OTHER_ROUTE)
+        )
+      ].slice(0, 2)
+  const rules = isLive
+    ? [
+        ...new Set(
+          liveConns
+            .map((c) => (c.rule ? `${c.rule}${c.rulePayload ? ` (${c.rulePayload})` : ''}` : ''))
+            .filter(Boolean)
+        )
+      ]
+    : [
+        ...new Set(
+          (routes ?? []).map((r) => r.rule).filter((r) => r && r !== OTHER_ROUTE)
+        )
+      ].slice(0, 2)
   return (
     <div
       className={`flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-content2/60 ${onOpen ? 'cursor-pointer' : ''}`}
@@ -165,7 +229,9 @@ export const StatChildRow: React.FC<{
           </div>
         )}
       </div>
-      <div className="hidden lg:flex flex-1 min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+      <div
+        className={`hidden lg:flex flex-1 min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 ${isLive ? '' : 'opacity-80'}`}
+      >
         {!!nodes.length && (
           <div className="flex flex-wrap items-center gap-1">
             {nodes.map((n) => (
@@ -180,7 +246,7 @@ export const StatChildRow: React.FC<{
                 title={n}
               >
                 <Chip.Label>
-                  <span className="truncate text-[10px]">{n}</span>
+                  <span className="truncate text-[10px] flag-emoji">{n}</span>
                 </Chip.Label>
               </Chip>
             ))}

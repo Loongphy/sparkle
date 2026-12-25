@@ -59,10 +59,14 @@ interface AppConfig {
   connectionDirection: 'asc' | 'desc'
   connectionOrderBy: 'time' | 'upload' | 'download' | 'uploadSpeed' | 'downloadSpeed' | 'process'
   statsRange?: TrafficStatsRange
+  statsTab?: TrafficStatsTab
   statsDomainMode?: TrafficStatsDomainMode
   statsSortBy?: TrafficStatsSortBy
   statsSortDir?: 'asc' | 'desc'
   statsHideDirect?: boolean
+  statsCardOrder?: TrafficStatsDimension[]
+  statsCardSpans?: Partial<Record<TrafficStatsDimension, TrafficStatsCardSpan>>
+  statsSummaryOrder?: TrafficStatsSummaryKey[]
   faviconServiceFallback?: boolean
   connectionGroupByProcess?: boolean
   connectionGroupSort?: 'name' | 'count' | 'upload' | 'download' | 'uploadSpeed' | 'downloadSpeed'

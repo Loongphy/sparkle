@@ -15,6 +15,9 @@ files:
   - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  # 构建期间仍被写入的日志会让 asar 内偏移失真，必须排除
+  - '!**/*.log'
+  - '!**/*.log.*'
 extraResources:
   - from: './extra/'
     to: ''

@@ -1,5 +1,4 @@
 export const UNKNOWN_DOMAIN = '(未知)'
-export const IP_GROUP_NAME = 'IP 直连'
 
 const SECOND_LEVEL_SUFFIXES = new Set([
   'com.cn',

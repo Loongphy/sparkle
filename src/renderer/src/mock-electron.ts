@@ -8,9 +8,13 @@ let tick = 0
 
 const appConfig: Record<string, any> = {
   statsRange: 'run',
+  statsTab: 'domain',
   statsDomainMode: 'etld',
   statsSortBy: 'total',
   statsSortDir: 'desc',
+  statsCardOrder: ['provider', 'node', 'group', 'domain', 'app'],
+  statsCardSpans: { provider: 1, node: 1, group: 1, domain: 1, app: 2 },
+  statsSummaryOrder: ['total', 'down', 'up', 'conns'],
   connectionInterval: 500,
   displayIcon: true,
   displayAppName: true,
@@ -22,8 +26,25 @@ function grow(base: number, step: number): number {
   return Math.round(base * MB + step * MB * tick + Math.random() * step * MB)
 }
 
-function child(name: string, down: number, up: number, conns: number): TrafficStatChild {
-  return { name, down, up, conns, last: Date.now() }
+function route(
+  rule: string,
+  node: string,
+  direct: boolean,
+  down: number,
+  up: number,
+  conns: number
+): TrafficRouteStat {
+  return { rule, node, direct, down, up, conns }
+}
+
+function child(
+  name: string,
+  down: number,
+  up: number,
+  conns: number,
+  routes?: TrafficRouteStat[]
+): TrafficStatChild {
+  return { name, down, up, conns, last: Date.now(), routes }
 }
 
 function buildStats(): TrafficStatsResult {
@@ -85,16 +106,22 @@ function buildStats(): TrafficStatsResult {
       children: []
     },
     {
-      name: 'IP 直连',
-      down: grow(15, 0.3),
-      up: grow(2, 0.04),
-      conns: 6,
+      name: '203.0.113.8',
+      down: grow(9, 0.2),
+      up: grow(1.2, 0.03),
+      conns: 4,
       last: Date.now(),
       isIp: true,
-      children: [
-        child('203.0.113.8', grow(9, 0.2), grow(1.2, 0.03), 4),
-        child('198.51.100.4', grow(6, 0.1), grow(0.8, 0.01), 2)
-      ]
+      routes: [route('Match', 'DIRECT', true, grow(9, 0.2), grow(1.2, 0.03), 4)]
+    },
+    {
+      name: '198.51.100.4',
+      down: grow(6, 0.1),
+      up: grow(0.8, 0.01),
+      conns: 2,
+      last: Date.now(),
+      isIp: true,
+      routes: [route('Match', 'DIRECT', true, grow(6, 0.1), grow(0.8, 0.01), 2)]
     },
     {
       name: '(未知)',
@@ -143,7 +170,7 @@ function buildStats(): TrafficStatsResult {
       up: grow(2, 0.04),
       conns: 6,
       last: Date.now(),
-      domains: [child('IP 直连', grow(15, 0.3), grow(2, 0.04), 6)]
+      domains: [child('203.0.113.8', grow(9, 0.2), grow(1.2, 0.03), 4)]
     },
     {
       key: 'mihomo',
@@ -157,13 +184,197 @@ function buildStats(): TrafficStatsResult {
     }
   ]
 
+  const groups: TrafficGroupStat[] = [
+    {
+      name: 'YouTube 分组',
+      down: grow(320, 4.5),
+      up: grow(1.2, 0.01),
+      conns: 12,
+      last: Date.now(),
+      domainCount: 2,
+      routes: [route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(320, 4.5), grow(1.2, 0.01), 12)],
+      domains: [
+        child('rr3---sn-i3belney.googlevideo.com', grow(200, 3), grow(0.8, 0.01), 7, [
+          route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(200, 3), grow(0.8, 0.01), 7)
+        ]),
+        child('rr1---sn-i3b7kns6.googlevideo.com', grow(120, 1.5), grow(0.4, 0.01), 5, [
+          route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(120, 1.5), grow(0.4, 0.01), 5)
+        ])
+      ]
+    },
+    {
+      name: 'GitHub 分组',
+      down: grow(180, 2.2),
+      up: grow(4.5, 0.05),
+      conns: 34,
+      last: Date.now(),
+      domainCount: 3,
+      routes: [
+        route('DomainSuffix (github.com)', '🇺🇸 美国 01', false, grow(180, 2.2), grow(4.5, 0.05), 34)
+      ],
+      domains: [
+        child('objects.githubusercontent.com', grow(75, 0.9), grow(0.7, 0.01), 5, [
+          route('DomainSuffix (githubusercontent.com)', '🇺🇸 美国 01', false, grow(75, 0.9), grow(0.7, 0.01), 5)
+        ]),
+        child('api.github.com', grow(60, 0.8), grow(3, 0.04), 20, [
+          route('DomainSuffix (github.com)', '🇺🇸 美国 01', false, grow(60, 0.8), grow(3, 0.04), 20)
+        ]),
+        child('raw.githubusercontent.com', grow(45, 0.5), grow(0.8, 0.01), 9, [
+          route('DomainSuffix (githubusercontent.com)', '🇺🇸 美国 01', false, grow(45, 0.5), grow(0.8, 0.01), 9)
+        ])
+      ]
+    },
+    {
+      name: 'DIRECT',
+      down: grow(111, 1.4),
+      up: grow(2.6, 0.05),
+      conns: 14,
+      last: Date.now(),
+      domainCount: 3,
+      routes: [route('GeoSite (cn)', 'DIRECT', true, grow(111, 1.4), grow(2.6, 0.05), 14)],
+      domains: [
+        child('upos-sz-mirrorcos.bilivideo.com', grow(96, 1.1), grow(0.6, 0.01), 8, [
+          route('DomainSuffix (bilivideo.com)', 'DIRECT', true, grow(96, 1.1), grow(0.6, 0.01), 8)
+        ]),
+        child('203.0.113.8', grow(9, 0.2), grow(1.2, 0.03), 4, [
+          route('Match', 'DIRECT', true, grow(9, 0.2), grow(1.2, 0.03), 4)
+        ]),
+        child('198.51.100.4', grow(6, 0.1), grow(0.8, 0.01), 2, [
+          route('Match', 'DIRECT', true, grow(6, 0.1), grow(0.8, 0.01), 2)
+        ])
+      ]
+    },
+    {
+      name: '💬 OpenAI',
+      down: grow(22, 0.15),
+      up: grow(8, 0.09),
+      conns: 15,
+      last: Date.now(),
+      domainCount: 2,
+      routes: [
+        route('DomainSuffix (openai.com)', '🇺🇸 美国 01', false, grow(22, 0.15), grow(8, 0.09), 15)
+      ],
+      domains: [
+        child('api.openai.com', grow(18, 0.12), grow(7.5, 0.09), 12, [
+          route('DomainSuffix (openai.com)', '🇺🇸 美国 01', false, grow(18, 0.12), grow(7.5, 0.09), 12)
+        ]),
+        child('auth.openai.com', grow(4, 0.03), grow(0.5, 0.01), 3, [
+          route('DomainSuffix (openai.com)', '🇺🇸 美国 01', false, grow(4, 0.03), grow(0.5, 0.01), 3)
+        ])
+      ]
+    }
+  ]
+
+  const nodes: TrafficNodeStat[] = [
+    {
+      name: '🇯🇵 日本 02',
+      provider: 'Nowhere Network',
+      direct: false,
+      down: grow(320, 4.5),
+      up: grow(1.2, 0.01),
+      conns: 12,
+      last: Date.now(),
+      domainCount: 2,
+      routes: [route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(320, 4.5), grow(1.2, 0.01), 12)],
+      domains: [
+        child('rr3---sn-i3belney.googlevideo.com', grow(200, 3), grow(0.8, 0.01), 7, [
+          route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(200, 3), grow(0.8, 0.01), 7)
+        ]),
+        child('rr1---sn-i3b7kns6.googlevideo.com', grow(120, 1.5), grow(0.4, 0.01), 5, [
+          route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(120, 1.5), grow(0.4, 0.01), 5)
+        ])
+      ]
+    },
+    {
+      name: '🇺🇸 美国 01',
+      provider: 'self-us',
+      direct: false,
+      down: grow(202, 2.35),
+      up: grow(12.5, 0.14),
+      conns: 49,
+      last: Date.now(),
+      domainCount: 5,
+      routes: [
+        route('DomainSuffix (github.com)', '🇺🇸 美国 01', false, grow(180, 2.2), grow(4.5, 0.05), 34),
+        route('DomainSuffix (openai.com)', '🇺🇸 美国 01', false, grow(22, 0.15), grow(8, 0.09), 15)
+      ],
+      domains: [
+        child('objects.githubusercontent.com', grow(75, 0.9), grow(0.7, 0.01), 5),
+        child('api.github.com', grow(60, 0.8), grow(3, 0.04), 20),
+        child('raw.githubusercontent.com', grow(45, 0.5), grow(0.8, 0.01), 9),
+        child('api.openai.com', grow(18, 0.12), grow(7.5, 0.09), 12),
+        child('auth.openai.com', grow(4, 0.03), grow(0.5, 0.01), 3)
+      ]
+    },
+    {
+      name: 'DIRECT',
+      provider: 'DIRECT',
+      direct: true,
+      down: grow(111, 1.4),
+      up: grow(2.6, 0.05),
+      conns: 14,
+      last: Date.now(),
+      domainCount: 3,
+      routes: [route('GeoSite (cn)', 'DIRECT', true, grow(111, 1.4), grow(2.6, 0.05), 14)],
+      domains: [
+        child('upos-sz-mirrorcos.bilivideo.com', grow(96, 1.1), grow(0.6, 0.01), 8),
+        child('203.0.113.8', grow(9, 0.2), grow(1.2, 0.03), 4),
+        child('198.51.100.4', grow(6, 0.1), grow(0.8, 0.01), 2)
+      ]
+    }
+  ]
+
+  const providers: TrafficProviderStat[] = [
+    {
+      name: 'Nowhere Network',
+      vehicleType: 'Profile',
+      direct: false,
+      down: grow(320, 4.5),
+      up: grow(1.2, 0.01),
+      conns: 12,
+      last: Date.now(),
+      nodeCount: 1,
+      routes: [route('GEOSITE (google)', '🇯🇵 日本 02', false, grow(320, 4.5), grow(1.2, 0.01), 12)],
+      nodes: [child('🇯🇵 日本 02', grow(320, 4.5), grow(1.2, 0.01), 12)]
+    },
+    {
+      name: 'self-us',
+      vehicleType: 'HTTP',
+      direct: false,
+      down: grow(202, 2.35),
+      up: grow(12.5, 0.14),
+      conns: 49,
+      last: Date.now(),
+      nodeCount: 1,
+      routes: [
+        route('DomainSuffix (github.com)', '🇺🇸 美国 01', false, grow(180, 2.2), grow(4.5, 0.05), 34)
+      ],
+      nodes: [child('🇺🇸 美国 01', grow(202, 2.35), grow(12.5, 0.14), 49)]
+    },
+    {
+      name: 'DIRECT',
+      vehicleType: undefined,
+      direct: true,
+      down: grow(111, 1.4),
+      up: grow(2.6, 0.05),
+      conns: 14,
+      last: Date.now(),
+      nodeCount: 1,
+      routes: [route('GeoSite (cn)', 'DIRECT', true, grow(111, 1.4), grow(2.6, 0.05), 14)],
+      nodes: [child('DIRECT', grow(111, 1.4), grow(2.6, 0.05), 14)]
+    }
+  ]
+
   return {
     updatedAt: Date.now(),
     totalDown: domains.reduce((s, d) => s + d.down, 0),
     totalUp: domains.reduce((s, d) => s + d.up, 0),
     totalConns: domains.reduce((s, d) => s + d.conns, 0),
     domains,
-    apps
+    apps,
+    groups,
+    nodes,
+    providers
   }
 }
 
@@ -172,7 +383,7 @@ const handlers: Record<string, (...args: any[]) => any> = {
   getAppConfig: () => appConfig,
   patchAppConfig: (patch: Record<string, any>) => {
     Object.assign(appConfig, patch)
-    return appConfig
+    return { ...appConfig }
   },
   getControledMihomoConfig: () => ({
     'find-process-mode': 'always',
@@ -181,7 +392,27 @@ const handlers: Record<string, (...args: any[]) => any> = {
   }),
   getProfileConfig: () => ({ items: [] }),
   getOverrideConfig: () => ({ items: [] }),
-  mihomoGroups: () => [],
+  mihomoGroups: () => [
+    { name: '💬 OpenAI', type: 'Selector', now: '🇺🇸 美国 01', all: [], hidden: false, icon: '' },
+    { name: 'GitHub 分组', type: 'Selector', now: '🇺🇸 美国 01', all: [], hidden: false, icon: '' },
+    { name: 'YouTube 分组', type: 'Selector', now: '🇯🇵 日本 02', all: [], hidden: false, icon: '' }
+  ],
+  mihomoProxyProviders: () => ({
+    providers: {
+      default: {
+        name: 'default',
+        type: 'Proxy',
+        vehicleType: 'Compatible',
+        proxies: [{ name: '🇯🇵 日本 02', type: 'Vless' }]
+      },
+      'self-us': {
+        name: 'self-us',
+        type: 'Proxy',
+        vehicleType: 'HTTP',
+        proxies: [{ name: '🇺🇸 美国 01', type: 'Shadowsocks' }]
+      }
+    }
+  }),
   mihomoRules: () => ({ rules: [] }),
   mihomoVersion: () => ({ version: 'v1.19.31-preview', meta: true }),
   getTrafficStats: () => buildStats(),
@@ -359,6 +590,27 @@ function installMock(): void {
       download: 6 * MB,
       upStep: 0.02 * MB,
       downStep: 0.3 * MB
+    },
+    {
+      id: 'mock-live-5',
+      metadata: {
+        network: 'tcp',
+        type: 'tcp',
+        sourceIP: '127.0.0.1',
+        destinationIP: '104.18.32.47',
+        destinationPort: '443',
+        host: 'api.openai.com',
+        process: 'chrome.exe',
+        processPath: CHROME,
+        sniffHost: ''
+      },
+      chains: ['🇺🇸 美国 01', '💬 OpenAI'],
+      rule: 'DomainSuffix',
+      rulePayload: 'openai.com',
+      upload: 2.1 * MB,
+      download: 8.4 * MB,
+      upStep: 0.03 * MB,
+      downStep: 0.12 * MB
     }
   ]
 

@@ -1,15 +1,190 @@
 import axios, { AxiosInstance } from 'axios'
-import { getAppConfig, getControledMihomoConfig } from '../config'
+import { existsSync, readFileSync } from 'fs'
+import path from 'path'
+import { getAppConfig, getControledMihomoConfig, getProfileConfig } from '../config'
 import { mainWindow } from '..'
 import WebSocket from 'ws'
 import { customTrayWindow, tray } from '../resolve/tray'
 import { calcTraffic } from '../utils/calc'
 import { getRuntimeConfig } from './factory'
 import { floatingWindow } from '../resolve/floatingWindow'
-import { mihomoIpcPath, serviceIpcPath } from '../utils/dirs'
+import {
+  mihomoIpcPath,
+  mihomoProfileWorkDir,
+  mihomoWorkConfigPath,
+  mihomoWorkDir,
+  serviceIpcPath
+} from '../utils/dirs'
 import { publishMihomoLog } from '../utils/log'
+import { parseYaml } from '../utils/yaml'
 import { createSignedServiceAxios, getServiceAuthHeaders } from '../service/api'
-import { ingestConnectionsSnapshot } from './trafficStats'
+import { extractFlagEmoji } from '../../shared/regionFlag'
+import {
+  ingestConnectionsSnapshot,
+  invalidateProviderCache,
+  registerProviderLoader,
+  type ProviderMeta
+} from './trafficStats'
+
+const BUILTIN_PROXY_NAMES = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE'])
+const GROUP_PROXY_TYPES = new Set([
+  'Selector',
+  'URLTest',
+  'Fallback',
+  'LoadBalance',
+  'Relay',
+  'Direct',
+  'Reject',
+  'RejectDrop',
+  'Compatible',
+  'Pass',
+  'Dns'
+])
+
+interface RuntimeProxyEntry {
+  name?: string
+  server?: string
+  'dialer-proxy'?: string
+}
+
+interface RuntimeGroupEntry {
+  name?: string
+  filter?: string
+  'exclude-filter'?: string
+}
+
+interface RuntimeProviderEntry {
+  path?: string
+  override?: {
+    'dialer-proxy'?: string
+  }
+}
+
+registerProviderLoader(async () => {
+  const [res, profileConfig, appConfig] = await Promise.all([
+    mihomoProxyProviders(),
+    getProfileConfig(),
+    getAppConfig()
+  ])
+  const nodeToProvider = new Map<string, string>()
+  const providers = new Map<string, ProviderMeta>()
+  const dialerProxyNames = new Set<string>()
+  const allProviders = Object.values(res?.providers ?? {})
+
+  // First pass: explicit proxy-providers
+  for (const p of allProviders) {
+    if (!p || p.vehicleType === 'Compatible') continue
+    providers.set(p.name, { name: p.name, vehicleType: p.vehicleType })
+    for (const proxy of p.proxies ?? []) {
+      if (BUILTIN_PROXY_NAMES.has(proxy.name)) continue
+      nodeToProvider.set(proxy.name, p.name)
+      if (typeof proxy['dialer-proxy'] === 'string' && proxy['dialer-proxy'].trim() !== '') {
+        dialerProxyNames.add(proxy.name)
+      }
+    }
+  }
+
+  // Second pass: built-in Compatible ("default") inline proxies -> active profile name
+  const currentProfile = profileConfig?.items?.find((item) => item.id === profileConfig.current)
+  const profileProviderName = currentProfile?.name || '当前订阅'
+  for (const p of allProviders) {
+    if (!p || p.vehicleType !== 'Compatible') continue
+    let added = false
+    for (const proxy of p.proxies ?? []) {
+      if (BUILTIN_PROXY_NAMES.has(proxy.name)) continue
+      if (GROUP_PROXY_TYPES.has(proxy.type)) continue
+      if (typeof proxy['dialer-proxy'] === 'string' && proxy['dialer-proxy'].trim() !== '') {
+        dialerProxyNames.add(proxy.name)
+      }
+      if (nodeToProvider.has(proxy.name)) continue
+      nodeToProvider.set(proxy.name, profileProviderName)
+      added = true
+    }
+    if (added && !providers.has(profileProviderName)) {
+      providers.set(profileProviderName, { name: profileProviderName, vehicleType: 'Profile' })
+    }
+  }
+
+  const diffWorkDir = appConfig?.diffWorkDir ?? false
+  let runtimeCfg: MihomoConfig | undefined
+  try {
+    runtimeCfg = await getRuntimeConfig()
+  } catch {
+    runtimeCfg = undefined
+  }
+  if (!runtimeCfg) {
+    try {
+      const cfgPath = mihomoWorkConfigPath(diffWorkDir ? profileConfig.current : 'work')
+      if (existsSync(cfgPath)) {
+        runtimeCfg = parseYaml<MihomoConfig>(readFileSync(cfgPath, 'utf-8'))
+      }
+    } catch {
+      runtimeCfg = undefined
+    }
+  }
+
+  const dialerLandingHosts = new Set<string>()
+  const runtimeProxies = (runtimeCfg?.proxies as unknown as RuntimeProxyEntry[] | undefined) ?? []
+  for (const p of runtimeProxies) {
+    if (!p?.server) continue
+    const hasDialer =
+      (typeof p['dialer-proxy'] === 'string' && p['dialer-proxy'].trim() !== '') ||
+      (typeof p.name === 'string' && dialerProxyNames.has(p.name))
+    if (hasDialer) {
+      dialerLandingHosts.add(String(p.server).trim().toLowerCase())
+    }
+  }
+
+  const baseWorkDir = diffWorkDir ? mihomoProfileWorkDir(profileConfig.current) : mihomoWorkDir()
+  const runtimeProviders =
+    (runtimeCfg?.['proxy-providers'] as unknown as Record<string, RuntimeProviderEntry> | undefined) ??
+    {}
+  for (const cfg of Object.values(runtimeProviders)) {
+    if (!cfg?.path) continue
+    const hasOverrideDialer = Boolean(cfg.override?.['dialer-proxy']?.trim())
+    if (dialerProxyNames.size === 0 && !hasOverrideDialer) continue
+    const providerFile = path.isAbsolute(cfg.path) ? cfg.path : path.resolve(baseWorkDir, cfg.path)
+    if (!existsSync(providerFile)) continue
+    try {
+      const parsed = parseYaml<{ proxies?: RuntimeProxyEntry[] }>(readFileSync(providerFile, 'utf-8'))
+      for (const p of parsed?.proxies ?? []) {
+        if (!p?.server) continue
+        const matchesDialer =
+          (typeof p.name === 'string' && dialerProxyNames.has(p.name)) ||
+          (dialerProxyNames.size === 0 && hasOverrideDialer)
+        if (matchesDialer) {
+          dialerLandingHosts.add(String(p.server).trim().toLowerCase())
+        }
+      }
+    } catch {
+      // ignore unreadable or malformed provider cache file
+    }
+  }
+
+  const runtimeGroups = (runtimeCfg?.['proxy-groups'] as unknown as RuntimeGroupEntry[] | undefined) ?? []
+  const rawFlagGroups: { flag: string; filter: string; hasExclude: boolean }[] = []
+  for (const g of runtimeGroups) {
+    if (!g?.name || typeof g.filter !== 'string' || !g.filter.trim()) continue
+    const flag = extractFlagEmoji(g.name)
+    if (!flag) continue
+    rawFlagGroups.push({
+      flag,
+      filter: g.filter.trim(),
+      hasExclude: Boolean(g['exclude-filter']?.trim())
+    })
+  }
+  rawFlagGroups.sort((a, b) => Number(a.hasExclude) - Number(b.hasExclude))
+  const flagRules: TrafficNodeFlagRule[] = []
+  const seenFlagRules = new Set<string>()
+  for (const item of rawFlagGroups) {
+    const key = `${item.flag}|${item.filter}`
+    if (seenFlagRules.has(key)) continue
+    seenFlagRules.add(key)
+    flagRules.push({ flag: item.flag, filter: item.filter })
+  }
+
+  return { nodeToProvider, providers, dialerLandingHosts, flagRules }
+})
 
 let axiosIns: AxiosInstance = null!
 let mihomoTrafficWs: WebSocket | null = null
@@ -242,7 +417,8 @@ const mihomoProxyProvider = async (name: string): Promise<ControllerProxyProvide
 
 export const mihomoUpdateProxyProviders = async (name: string): Promise<void> => {
   const instance = await getAxios()
-  return await instance.put(`/providers/proxies/${encodeURIComponent(name)}`)
+  await instance.put(`/providers/proxies/${encodeURIComponent(name)}`)
+  invalidateProviderCache()
 }
 
 export const mihomoRuleProviders = async (): Promise<ControllerRuleProviders> => {
