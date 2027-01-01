@@ -3,6 +3,7 @@ import AdmZip from 'adm-zip'
 import path from 'path'
 import zlib from 'zlib'
 import { extract } from 'tar'
+import { pipeline } from 'stream/promises'
 import { systemCoreOnlyBuild } from './build-env.ts'
 
 const cwd = process.cwd()
@@ -202,31 +203,20 @@ async function resolveSidecar(binInfo: SidecarInfo) {
       }
     } else {
       // gz
-      const readStream = fs.createReadStream(tempZip)
-      const writeStream = fs.createWriteStream(sidecarPath)
-      await new Promise<void>((resolve, reject) => {
-        const onError = (error: unknown) => {
-          console.error(`[ERROR]: "${name}" gz failed:`, getErrorMessage(error))
-          reject(error)
-        }
-        readStream
-          .pipe(zlib.createGunzip().on('error', onError))
-          .pipe(writeStream)
-          .on('finish', () => {
-            console.log(`[INFO]: "${name}" gunzip finished`)
-            fs.chmodSync(sidecarPath, 0o755)
-            console.log(`[INFO]: "${name}" chmod binary finished`)
-            resolve()
-          })
-          .on('error', onError)
-      })
+      await pipeline(
+        fs.createReadStream(tempZip),
+        zlib.createGunzip(),
+        fs.createWriteStream(sidecarPath)
+      )
+      fs.chmodSync(sidecarPath, 0o755)
+      console.log(`[INFO]: "${name}" gunzip finished`)
     }
   } catch (err) {
-    // 需要删除文件
-    fs.rmSync(sidecarPath)
+    // 需要删除文件（force 避免文件未生成时 ENOENT 掩盖原始错误）
+    fs.rmSync(sidecarPath, { force: true })
     throw err
   } finally {
-    fs.rmSync(tempDir, { recursive: true })
+    fs.rmSync(tempDir, { recursive: true, force: true })
   }
 }
 
@@ -512,6 +502,7 @@ async function runTask(): Promise<void> {
     } catch (err) {
       console.error(`[ERROR]: task::${task.name} try ${i} ==`, getErrorMessage(err))
       if (i === task.retry - 1) throw err
+      await new Promise((resolve) => setTimeout(resolve, 2000 * (i + 1)))
     }
   }
   return runTask()
