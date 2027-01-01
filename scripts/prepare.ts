@@ -154,8 +154,9 @@ interface ResourceInfo {
 /**
  * download sidecar and rename
  */
-async function resolveSidecar(binInfo: SidecarInfo) {
-  const { name, targetFile, zipFile, exeFile, downloadURL } = binInfo
+async function resolveSidecar(binInfo: SidecarInfo, targetFileOverride?: string) {
+  const { name, zipFile, exeFile, downloadURL } = binInfo
+  const targetFile = targetFileOverride ?? binInfo.targetFile
 
   const sidecarDir = path.join(cwd, 'extra', 'sidecar')
   const sidecarPath = path.join(sidecarDir, targetFile)
@@ -164,7 +165,7 @@ async function resolveSidecar(binInfo: SidecarInfo) {
   if (fs.existsSync(sidecarPath)) {
     fs.rmSync(sidecarPath)
   }
-  const tempDir = path.join(TEMP_DIR, name)
+  const tempDir = path.join(TEMP_DIR, targetFile)
   const tempZip = path.join(tempDir, zipFile)
   const tempExe = path.join(tempDir, exeFile)
 
@@ -415,6 +416,7 @@ type Task = {
   name: string
   func: () => Promise<void>
   retry: number
+  fallback?: () => Promise<void>
   winOnly?: boolean
   linuxOnly?: boolean
   unixOnly?: boolean
@@ -424,7 +426,14 @@ const tasks: Task[] = [
   {
     name: 'mihomo-alpha',
     func: () => getLatestAlphaVersion().then(() => resolveSidecar(MihomoAlpha())),
-    retry: 5
+    retry: 3,
+    fallback: async () => {
+      console.warn(
+        `[WARN]: mihomo-alpha unavailable for ${platform}-${arch}, falling back to stable mihomo release as mihomo-alpha sidecar`
+      )
+      if (!MIHOMO_VERSION) await getLatestReleaseVersion()
+      await resolveSidecar(mihomo(), `mihomo-alpha${platform === 'win32' ? '.exe' : ''}`)
+    }
   },
   {
     name: 'mihomo',
@@ -501,7 +510,13 @@ async function runTask(): Promise<void> {
       break
     } catch (err) {
       console.error(`[ERROR]: task::${task.name} try ${i} ==`, getErrorMessage(err))
-      if (i === task.retry - 1) throw err
+      if (i === task.retry - 1) {
+        if (task.fallback) {
+          await task.fallback()
+          break
+        }
+        throw err
+      }
       await new Promise((resolve) => setTimeout(resolve, 2000 * (i + 1)))
     }
   }
