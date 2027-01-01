@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      has_aur: ${{ steps.aur-secret.outputs.has_aur }}
     steps:
       - name: Determine Target Tag
         id: tag
@@ -38,6 +39,18 @@ jobs:
           TAG=${INPUT_TAG:-rolling}
           git check-ref-format "refs/tags/$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Check AUR Secret
+        id: aur-secret
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          if [[ -n "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "has_aur=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_aur=false" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: [prepare]
@@ -85,7 +98,7 @@ jobs:
           prerelease: true
 
   aur:
-    if: needs.prepare.outputs.tag == 'rolling'
+    if: needs.prepare.outputs.tag == 'rolling' && needs.prepare.outputs.has_aur == 'true'
     needs: [prepare, publish]
     uses: ./.github/workflows/aur.yml
     secrets:
