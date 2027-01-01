@@ -111,8 +111,7 @@ jobs:
               RELEASE_VERSION="$INPUT_VERSION"
               ;;
             rolling)
-              IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
-              RELEASE_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))-rolling-${GIT_COMMIT_HASH}"
+              RELEASE_VERSION="${VERSION}-${GIT_COMMIT_HASH}"
               ;;
             *)
               echo "Invalid build channel: $BUILD_CHANNEL"
@@ -120,7 +119,7 @@ jobs:
               ;;
           esac
 
-          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rolling-[0-9a-f]+)?$ ]]; then
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rolling-)?[0-9a-f]+)?$ ]]; then
             echo "Invalid release version: $RELEASE_VERSION"
             exit 1
           fi

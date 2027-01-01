@@ -65,7 +65,11 @@ jobs:
           if [[ "$PACKAGE" == sparkle-rolling-bin ]]; then
             release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/rolling")
             release_version=$(jq -er '.assets[].name | select(endswith("-amd64.deb")) | sub("^sparkle-linux-"; "") | sub("-amd64.deb$"; "")' <<< "$release")
-            pkgver=${release_version/-rolling-/.r$(git rev-list --count HEAD).}
+            if [[ "$release_version" == *-rolling-* ]]; then
+              pkgver=${release_version/-rolling-/.r$(git rev-list --count HEAD).}
+            else
+              pkgver=${release_version/-/.r$(git rev-list --count HEAD).}
+            fi
             amd64_sha256=$(jq -er --arg name "sparkle-linux-${release_version}-amd64.deb" '.assets[] | select(.name == $name).digest | sub("^sha256:"; "")' <<< "$release")
             arm64_sha256=$(jq -er --arg name "sparkle-linux-${release_version}-arm64.deb" '.assets[] | select(.name == $name).digest | sub("^sha256:"; "")' <<< "$release")
             sed -i \

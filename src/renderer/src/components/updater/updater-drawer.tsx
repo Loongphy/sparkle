@@ -81,7 +81,7 @@ const UpdaterDrawer: React.FC<Props> = (props) => {
   }
 
   const isDownloading = updateStatus?.downloading || downloading
-  const releaseTag = tag ?? (version.includes('-rolling-') ? 'rolling' : version)
+  const releaseTag = tag ?? (version.includes('-rolling-') || /-[0-9a-f]{7,}$/.test(version) ? 'rolling' : version)
   const releaseUrl = `https://github.com/xishang0128/sparkle/releases/tag/${releaseTag}`
   const releaseLink = !isDownloading && (
     <Link

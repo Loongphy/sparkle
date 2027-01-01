@@ -34,7 +34,7 @@ function getGitHubAuthHeaders(token?: string): Record<string, string> {
 
 function resolveReleaseTag(version: string, tag?: string): string {
   if (tag) return tag
-  if (version.includes('-rolling-')) return 'rolling'
+  if (version.includes('-rolling-') || /-[0-9a-f]{7,}$/.test(version)) return 'rolling'
   return version
 }
 
