@@ -23,6 +23,7 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -68,8 +69,10 @@ jobs:
 
           - os: macos-latest
             arch: x64
+            format: pkg
           - os: macos-latest
             arch: arm64
+            format: pkg
 
     name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
 
@@ -198,7 +201,28 @@ jobs:
               pnpm build:linux ${{ matrix.format }} --${{ matrix.arch }}
             fi
           else
-            pnpm build:mac --${{ matrix.arch }}
+            pnpm build:mac ${{ matrix.format }} --${{ matrix.arch }}
+
+            shopt -s nullglob
+            PKG_FILES=(dist/sparkle-macos-*-${{ matrix.arch }}.pkg)
+            if [[ ${#PKG_FILES[@]} -eq 0 || ! -s "${PKG_FILES[0]}" ]]; then
+              echo "Missing macOS pkg for ${{ matrix.arch }}"
+              ls -la dist
+              exit 1
+            fi
+            echo "Built macOS package: ${PKG_FILES[0]}"
+
+            for APP_BINARY in dist/mac*/Sparkle.app/Contents/MacOS/Sparkle; do
+              if [[ -f "$APP_BINARY" ]]; then
+                ARCHS=$(lipo -archs "$APP_BINARY")
+                echo "App binary archs: $ARCHS"
+                if [[ "${{ matrix.arch }}" == "x64" ]]; then
+                  [[ " $ARCHS " == *" x86_64 "* ]] || { echo "Expected x86_64 slice for Intel pkg"; exit 1; }
+                else
+                  [[ " $ARCHS " == *" arm64 "* ]] || { echo "Expected arm64 slice for Apple Silicon pkg"; exit 1; }
+                fi
+              fi
+            done
           fi
 
       - name: Add Portable Flag
